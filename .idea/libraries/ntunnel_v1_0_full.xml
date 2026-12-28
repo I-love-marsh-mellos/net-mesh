@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="ntunnel-v1.0-full">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/libs/ntunnel-v1.0-full.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

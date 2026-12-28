@@ -1,0 +1,41 @@
+package com.ilmm.mesh;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.PublicKey;
+import java.util.Base64;
+
+import static com.ilmm.mesh.MeshUtil.loadJson;
+import static com.ilmm.mesh.MeshUtil.saveJson;
+
+public class ControlPlane {
+    private final Path stateFile;
+    private final ControlPlaneState state;
+
+    public ControlPlane(Path stateFile) throws Exception {
+        this.stateFile = stateFile;
+
+        if (Files.exists(stateFile)) {
+            System.out.println("[Control] Loading existing state");
+            state = loadJson(stateFile, ControlPlaneState.class);
+        } else {
+            System.out.println("[Control] Creating new state");
+            state = new ControlPlaneState();
+            save();
+        }
+    }
+
+    public void save() throws IOException {
+        saveJson(stateFile, state);
+    }
+
+    public void enrollNode(String nodeId, PublicKey publicKey, PublicKey dhPublicKey) throws Exception {
+        NodeInfo node = new NodeInfo();
+        node.nodeId = nodeId;
+        node.publicKey = Base64.getEncoder().encodeToString(publicKey.getEncoded());
+        node.dhPublicKey = Base64.getEncoder().encodeToString(dhPublicKey.getEncoded());
+        state.nodes.add(node);
+        save();
+    }
+}
