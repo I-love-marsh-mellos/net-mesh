@@ -38,7 +38,7 @@ public class AuthorityServer {
                     while (accept.isConnected()) {
                         System.out.println("waiting for packet");
 
-                        Packet packet = nodeSession.nextPacket();
+                        Packet packet = nodeSession.awaitPacket();
                         byte type = packet.type();
                         byte[] data = packet.data();
 

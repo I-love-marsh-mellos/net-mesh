@@ -1,22 +1,47 @@
 package com.ilmm.mesh;
 
+import com.ilmm.tunnel.Crypto;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.IOException;
 
 public class NodeSession {
 
-    private DataInputStream in;
-    private DataOutputStream out;
+    private final DataInputStream in;
+    private final DataOutputStream out;
+    private Crypto crypto;
+    private final Object writeLock = new Object();
+    private final Object readLock = new Object();
 
     public NodeSession(DataInputStream in, DataOutputStream out) {
         this.in = in;
         this.out = out;
     }
 
-    public Packet nextPacket() throws IOException {
-        byte type = in.readByte();
-        byte[] data = in.readNBytes(in.readInt());
+    public void sendPacket(byte type, byte[] data) throws Exception {
+        if (crypto != null) data = crypto.encrypt(data);
+        synchronized (writeLock) {
+            out.writeByte(type);
+            out.writeInt(data.length);
+            out.write(data);
+            out.flush();
+        }
+    }
+
+    public Packet awaitPacket() throws Exception {
+        byte type;
+        int len;
+        byte[] data;
+        synchronized (readLock) {
+            type = in.readByte();
+            len = in.readInt();
+            data = in.readNBytes(len);
+        }
+        if (crypto != null) data = crypto.decrypt(data);
         return new Packet(type, data);
+    }
+
+    public void setCrypto(Crypto crypto) {
+        this.crypto = crypto;
     }
 }
