@@ -78,15 +78,20 @@ public class NodeClient {
                     auth.nodeEphemeralKey = nodeEphPubB64;
 
                     baseNode.sendPacket(Protocol.AUTH, gson.toJson(auth).getBytes(StandardCharsets.UTF_8));
+                    System.out.println("sent auth");
 
                     // Receive Control Plane's challenge and its signature over our challenge
 
                     Packet p1 = baseNode.awaitPacket();
 
+                    System.out.println("recv auth challenge");
+
                     if (p1.type() == Protocol.UNKNOWN_NODE && setup) {
                         node.getState().controlPlanePublicKey = null;
                         return;
                     }
+
+                    System.out.println(p1.type());
 
                     MsgAuthChallenge challenge = gson.fromJson(new String(p1.data()), MsgAuthChallenge.class);
 

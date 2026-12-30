@@ -8,6 +8,7 @@ public class Protocol {
     public static final byte AUTH_FAIL = 14;
     public static final byte DISCONNECT = 15;
     public static final byte UNKNOWN_NODE = 17;
+    public static final byte NODE_CONNECTED = 18;
 
     public static final byte ENROLL = 20;
 

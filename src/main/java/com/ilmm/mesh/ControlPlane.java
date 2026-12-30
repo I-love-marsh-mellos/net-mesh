@@ -47,4 +47,11 @@ public class ControlPlane {
     public PublicKey getSigningPublicKey() throws Exception {
         return getSigningKeys().getPublic();
     }
+
+    public NodeInfo findNode(String nodeId) throws NodeNotFoundException {
+        for (NodeInfo node : state.nodes) {
+            if (node.nodeId.equals(nodeId)) return node;
+        }
+        throw new NodeNotFoundException(nodeId);
+    }
 }

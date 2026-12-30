@@ -9,6 +9,7 @@ public class NodeSession {
 
     private final DataInputStream in;
     private final DataOutputStream out;
+    public String nodeId;
     private Crypto crypto;
     private final Object writeLock = new Object();
     private final Object readLock = new Object();
