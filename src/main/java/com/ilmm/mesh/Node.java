@@ -5,8 +5,12 @@ import com.ilmm.mesh.msg.MsgEnroll;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyFactory;
 import java.security.KeyPair;
+import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
+import java.security.spec.InvalidKeySpecException;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
 import static com.ilmm.mesh.MeshUtil.*;
@@ -69,18 +73,24 @@ public class Node {
     }
 
     public NodeState getState() {
-        return null;
+        return state;
     }
 
     public boolean isEnrolled() {
-        return false;
+        return !isNew;
     }
 
     public MsgEnroll buildEnroll() {
-        return null;
+        MsgEnroll msg = new MsgEnroll();
+        msg.nodeId = state.nodeId;
+        msg.publicKey = state.identityKeys.publicKey; // Ed25519
+        msg.dhPublicKey = state.dhKeys.publicKey; // X25519
+        return msg;
     }
 
-    public PublicKey getControlPlanePublicKey() {
-        return null;
+    public PublicKey getControlPlanePublicKey() throws NoSuchAlgorithmException, InvalidKeySpecException {
+        if (state.controlPlanePublicKey == null) throw new IllegalStateException("Control plane key not trusted yet");
+        byte[] raw = Base64.getDecoder().decode(state.controlPlanePublicKey);
+        return KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(raw));
     }
 }

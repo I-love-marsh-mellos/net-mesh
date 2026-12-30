@@ -10,6 +10,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Paths;
 import java.security.PublicKey;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
 public class AuthorityServer {
@@ -57,6 +58,15 @@ public class AuthorityServer {
                                     System.out.println("[Control] Registered node: " + enroll.nodeId);
                                 } catch (Exception e) {
                                     throw new RuntimeException(e);
+                                }
+                            }
+
+                            case Protocol.REQ_PUB_KEY -> {
+                                try {
+                                    byte[] b = Base64.getEncoder().encode(control.getSigningPublicKey().getEncoded());
+                                    nodeSession.sendPacket(Protocol.RES_PUB_KEY, b);
+                                } catch (Exception e) {
+                                    e.printStackTrace();
                                 }
                             }
                         }

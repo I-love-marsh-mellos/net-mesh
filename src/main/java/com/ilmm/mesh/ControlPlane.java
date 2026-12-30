@@ -3,11 +3,12 @@ package com.ilmm.mesh;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.AlgorithmParameters;
+import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.Base64;
 
-import static com.ilmm.mesh.MeshUtil.loadJson;
-import static com.ilmm.mesh.MeshUtil.saveJson;
+import static com.ilmm.mesh.MeshUtil.*;
 
 public class ControlPlane {
     private final Path stateFile;
@@ -37,5 +38,13 @@ public class ControlPlane {
         node.dhPublicKey = Base64.getEncoder().encodeToString(dhPublicKey.getEncoded());
         state.nodes.add(node);
         save();
+    }
+
+    public KeyPair getSigningKeys() throws Exception {
+        return deserializeKeyPair(state.signingKeys);
+    }
+
+    public PublicKey getSigningPublicKey() throws Exception {
+        return getSigningKeys().getPublic();
     }
 }

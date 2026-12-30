@@ -26,7 +26,7 @@ public class NodeClient {
         ArgParser args = new ArgParser(a);
         File config = new File(args.getFlag("conf"), "node.json");
 
-        boolean setup = args.hasFlag("setup");
+        boolean setup = args.hasFlag("setup") || true;
 
         Node node = new Node(config.toPath(), UUID.randomUUID().toString());
 
@@ -44,110 +44,122 @@ public class NodeClient {
         BaseNode baseNode = new BaseNode(node.getState().serverAddress, node.getState().serverPort);
 
         baseNode.setListener(() -> {
-            baseNode.setCrypto(null);
+            System.out.println("e");
 
-            String key = null;
-            if (!node.isEnrolled() && setup) {
-                String s = gson.toJson(node.buildEnroll());
-                baseNode.sendPacket(Protocol.ENROLL, s.getBytes(StandardCharsets.UTF_8));
+            try {
+                baseNode.setCrypto(null);
 
-                baseNode.sendPacket(Protocol.REQ_PUB_KEY, Protocol.EMPTY_PACKET);
+                String key = null;
+                if (!node.isEnrolled() && setup) {
+                    String s = gson.toJson(node.buildEnroll());
+                    baseNode.sendPacket(Protocol.ENROLL, s.getBytes(StandardCharsets.UTF_8));
 
-                Packet packet = baseNode.awaitPacket();
-                if (packet.type() == Protocol.RES_PUB_KEY) {
-                    node.trustControlPlane(MeshUtil.decodeEd25519PublicKey(new String(packet.data())));
-                    baseNode.disconnect();
-                    return;
+                    baseNode.sendPacket(Protocol.REQ_PUB_KEY, Protocol.EMPTY_PACKET);
+
+                    Packet packet = baseNode.awaitPacket();
+                    if (packet.type() == Protocol.RES_PUB_KEY) {
+                        System.out.println("Key Trusted");
+                        node.trustControlPlane(MeshUtil.decodeEd25519PublicKey(new String(packet.data())));
+                        baseNode.disconnect();
+                        return;
+                    } else {
+                        System.err.println("Could not trust control plane");
+                    }
                 } else {
-                    System.err.println("Could not trust control plane");
+                    // Send nodeId and a challenge for the Control Plane to sign
+                    String nodeChallenge = MeshUtil.generateChallenge();
+
+                    KeyPair nodeEphemeral = MeshUtil.generateX25519KeyPair();
+                    String nodeEphPubB64 = Base64.getEncoder().encodeToString(nodeEphemeral.getPublic().getEncoded());
+
+                    MsgAuth auth = new MsgAuth();
+                    auth.nodeId = node.getNodeId();
+                    auth.nodeChallenge = nodeChallenge;
+                    auth.nodeEphemeralKey = nodeEphPubB64;
+
+                    baseNode.sendPacket(Protocol.AUTH, gson.toJson(auth).getBytes(StandardCharsets.UTF_8));
+
+                    // Receive Control Plane's challenge and its signature over our challenge
+
+                    Packet p1 = baseNode.awaitPacket();
+
+                    if (p1.type() == Protocol.UNKNOWN_NODE && setup) {
+                        node.getState().controlPlanePublicKey = null;
+                        return;
+                    }
+
+                    MsgAuthChallenge challenge = gson.fromJson(new String(p1.data()), MsgAuthChallenge.class);
+
+                    // Verify Control Plane signed the challenge, if this fails, we are talking to an impostor!
+                    boolean cpValid = MeshUtil.verify(Base64.getDecoder().decode(nodeChallenge),
+                            challenge.cpSignature, node.getControlPlanePublicKey()
+                    );
+
+                    if (!cpValid) {
+                        System.out.println("[AUTH] Control plane verification FAILED, disconnecting");
+                        baseNode.disconnect();
+                        return;
+                    }
+                    System.out.println("[AUTH] Control plane identity verified");
+
+                    // Sign the Control Plane's challenge to prove we hold our private key
+                    MsgAuthResponse response = new MsgAuthResponse();
+                    response.nodeSignature = MeshUtil.sign(
+                            Base64.getDecoder().decode(challenge.cpChallenge),
+                            node.getIdentityKeys().getPrivate()
+                    );
+                    baseNode.sendPacket(Protocol.AUTH_RESPONSE, gson.toJson(response).getBytes(StandardCharsets.UTF_8));
+
+                    // Wait for AUTH_OK or AUTH_FAIL
+                    Packet p2 = baseNode.awaitPacket();
+                    if (p2.type() != Protocol.AUTH_OK) {
+                        System.out.println("[AUTH] Server rejected our identity i disconnecting");
+                        baseNode.disconnect();
+                        return;
+                    }
+                    System.out.println("[AUTH] Mutual authentication complete");
+
+                    // Derive shared session key
+                    KeyFactory kf = KeyFactory.getInstance("X25519");
+                    PublicKey cpEphPub = kf.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(challenge.cpEphemeralKey)));
+
+                    KeyAgreement ka = KeyAgreement.getInstance("X25519");
+                    ka.init(nodeEphemeral.getPrivate());
+                    ka.doPhase(cpEphPub, true);
+                    byte[] sharedSecret = ka.generateSecret();
+                    byte[] keyBytes = MeshUtil.hkdf(sharedSecret, "cp-node-session".getBytes(StandardCharsets.UTF_8), 32);
+                    SecretKey sessionKey = new SecretKeySpec(keyBytes, "AES");
+
+                    System.out.println("[AUTH] Session key: " + Base64.getEncoder().encodeToString(sessionKey.getEncoded()));
+
+                    // AUTH_OK, then use sessionKey for everything after this
+                    key = Base64.getEncoder().encodeToString(sessionKey.getEncoded());
                 }
-            } else {
-                // Send nodeId and a challenge for the Control Plane to sign
-                String nodeChallenge = MeshUtil.generateChallenge();
 
-                KeyPair nodeEphemeral = MeshUtil.generateX25519KeyPair();
-                String nodeEphPubB64 = Base64.getEncoder().encodeToString(nodeEphemeral.getPublic().getEncoded());
-
-                MsgAuth auth = new MsgAuth();
-                auth.nodeId = node.getNodeId();
-                auth.nodeChallenge = nodeChallenge;
-                auth.nodeEphemeralKey = nodeEphPubB64;
-
-                baseNode.sendPacket(Protocol.AUTH, gson.toJson(auth).getBytes(StandardCharsets.UTF_8));
-
-                // Receive Control Plane's challenge and its signature over our challenge
-
-                Packet p1 = baseNode.awaitPacket();
-
-                if (p1.type() == Protocol.UNKNOWN_NODE && setup) {
-                    node.getState().controlPlanePublicKey = null;
+                if (key == null) {
+                    System.err.println("[AUTH] Handshake unsuccessful");
                     return;
                 }
 
-                MsgAuthChallenge challenge = gson.fromJson(new String(p1.data()), MsgAuthChallenge.class);
+                Crypto crypto = new Crypto(key);
+                baseNode.setCrypto(crypto); // All messages from this point are securely encrypted
 
-                // Verify Control Plane signed the challenge, if this fails, we are talking to an impostor!
-                boolean cpValid = MeshUtil.verify(Base64.getDecoder().decode(nodeChallenge),
-                        challenge.cpSignature, node.getControlPlanePublicKey()
-                );
+                while (baseNode.isConnected()) {
+                    System.out.println("waiting for packet");
+                    Packet packet = baseNode.awaitPacket();
+                    byte type = packet.type();
+                    byte[] data = packet.data();
 
-                if (!cpValid) {
-                    System.out.println("[AUTH] Control plane verification FAILED, disconnecting");
-                    baseNode.disconnect();
-                    return;
+                    System.out.println("recv " + Protocol.mapType(type));
                 }
-                System.out.println("[AUTH] Control plane identity verified");
-
-                // Sign the Control Plane's challenge to prove we hold our private key
-                MsgAuthResponse response = new MsgAuthResponse();
-                response.nodeSignature = MeshUtil.sign(
-                        Base64.getDecoder().decode(challenge.cpChallenge),
-                        node.getIdentityKeys().getPrivate()
-                );
-                baseNode.sendPacket(Protocol.AUTH_RESPONSE, gson.toJson(response).getBytes(StandardCharsets.UTF_8));
-
-                // Wait for AUTH_OK or AUTH_FAIL
-                Packet p2 = baseNode.awaitPacket();
-                if (p2.type() != Protocol.AUTH_OK) {
-                    System.out.println("[AUTH] Server rejected our identity i disconnecting");
-                    baseNode.disconnect();
-                    return;
-                }
-                System.out.println("[AUTH] Mutual authentication complete");
-
-                // Derive shared session key
-                KeyFactory kf = KeyFactory.getInstance("X25519");
-                PublicKey cpEphPub = kf.generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(challenge.cpEphemeralKey)));
-
-                KeyAgreement ka = KeyAgreement.getInstance("X25519");
-                ka.init(nodeEphemeral.getPrivate());
-                ka.doPhase(cpEphPub, true);
-                byte[] sharedSecret = ka.generateSecret();
-                byte[] keyBytes = MeshUtil.hkdf(sharedSecret, "cp-node-session".getBytes(StandardCharsets.UTF_8), 32);
-                SecretKey sessionKey = new SecretKeySpec(keyBytes, "AES");
-
-                System.out.println("[AUTH] Session key: " + Base64.getEncoder().encodeToString(sessionKey.getEncoded()));
-
-                // AUTH_OK, then use sessionKey for everything after this
-                key = Base64.getEncoder().encodeToString(sessionKey.getEncoded());
-            }
-
-            if (key == null) {
-                System.err.println("[AUTH] Handshake unsuccessful");
-                return;
-            }
-
-            Crypto crypto = new Crypto(key);
-            baseNode.setCrypto(crypto); // All messages from this point are securely encrypted
-
-            while (baseNode.isConnected()) {
-                System.out.println("waiting for packet");
-                Packet packet = baseNode.awaitPacket();
-                byte type = packet.type();
-                byte[] data = packet.data();
-
-                System.out.println("recv " + Protocol.mapType(type));
+            } catch (Throwable e) {
+                e.printStackTrace();
+                throw new Exception(e);
+            } finally {
+                System.out.println("Disconnected");
             }
         });
+
+        baseNode.connect();
     }
 }
