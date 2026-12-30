@@ -3,7 +3,6 @@ package com.ilmm.mesh;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.AlgorithmParameters;
 import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.Base64;
@@ -23,6 +22,7 @@ public class ControlPlane {
         } else {
             System.out.println("[Control] Creating new state");
             state = new ControlPlaneState();
+            state.signingKeys = serializeKeyPair(generateEd25519KeyPair(), "Ed25519");
             save();
         }
     }

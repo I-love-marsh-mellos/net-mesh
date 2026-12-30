@@ -41,6 +41,8 @@ public class AuthorityServer {
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
 
+        boolean setup = true;
+
         String conf = args.getFlag("conf", "data");
         ControlPlane control = new ControlPlane(Paths.get(conf, "control.json"));
 
@@ -58,6 +60,7 @@ public class AuthorityServer {
 
                     nodeSession = new NodeSession(in, out);
 
+                    System.out.println(accept.isConnected());
                     while (accept.isConnected()) {
                         System.out.println("waiting for packet");
 
@@ -84,8 +87,6 @@ public class AuthorityServer {
                             }
 
                             case Protocol.AUTH -> {
-                                // TODO find what causes AUTH to not show up
-
                                 try {
                                     MsgAuth auth = gson.fromJson(new String(data), MsgAuth.class);
 
@@ -167,7 +168,7 @@ public class AuthorityServer {
                 } catch (Throwable o) {
                     o.printStackTrace();
                 }
-            });
+            }).start();
         }
     }
 }
