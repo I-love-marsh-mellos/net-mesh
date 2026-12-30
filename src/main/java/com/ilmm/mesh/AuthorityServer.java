@@ -72,17 +72,21 @@ public class AuthorityServer {
 
                         switch (type) {
                             case Protocol.ENROLL -> {
-                                try {
-                                    MsgEnroll enroll = gson.fromJson(new String(data), MsgEnroll.class);
+                                if (setup) {
+                                    try {
+                                        MsgEnroll enroll = gson.fromJson(new String(data), MsgEnroll.class);
 
-                                    PublicKey identityKey = MeshUtil.decodeEd25519PublicKey(enroll.publicKey);
-                                    PublicKey dhKey = MeshUtil.decodeX25519PublicKey(enroll.dhPublicKey);
+                                        PublicKey identityKey = MeshUtil.decodeEd25519PublicKey(enroll.publicKey);
+                                        PublicKey dhKey = MeshUtil.decodeX25519PublicKey(enroll.dhPublicKey);
 
-                                    control.enrollNode(enroll.nodeId, identityKey, dhKey);
+                                        control.enrollNode(enroll.nodeId, identityKey, dhKey);
 
-                                    System.out.println("[Control] Registered node: " + enroll.nodeId);
-                                } catch (Exception e) {
-                                    throw new RuntimeException(e);
+                                        System.out.println("[Control] Registered node: " + enroll.nodeId);
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(e);
+                                    }
+                                } else {
+                                    System.out.println("Rejected new node (setup disabled)");
                                 }
                             }
 
@@ -162,6 +166,11 @@ public class AuthorityServer {
                                 } catch (Exception e) {
                                     e.printStackTrace();
                                 }
+                            }
+
+                            case Protocol.SERVICES -> {
+                                System.out.println("Services: " + nodeSession.nodeId + " " + new String(data));
+                                nodeSession.services = gson.fromJson(new String(data), MsgServices.class).services;
                             }
                         }
                     }

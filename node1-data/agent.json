@@ -1,0 +1,11 @@
+{
+  "exposedServices": {
+    "service-id": {
+      "friendlyName": "Web Server",
+      "ip": "127.0.0.1",
+      "port": 9220,
+      "tl": "TCP"
+    }
+  },
+  "mappedServices": {}
+}

@@ -19,7 +19,7 @@ public class Node {
     private final Path stateFile;
     private final NodeState state;
 
-    private final boolean isNew;
+    private boolean isNew;
 
     public Node(Path stateFile, String nodeId) throws Exception {
         this.stateFile = stateFile;
@@ -69,6 +69,7 @@ public class Node {
 
     public void trustControlPlane(PublicKey publicKey) throws Exception {
         state.controlPlanePublicKey = Base64.getEncoder().encodeToString(publicKey.getEncoded());
+        isNew = false;
         save();
     }
 

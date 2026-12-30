@@ -4,12 +4,13 @@ import com.ilmm.tunnel.Crypto;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.util.Set;
 
 public class NodeSession {
-
     private final DataInputStream in;
     private final DataOutputStream out;
     public String nodeId;
+    public Set<ServiceInfo> services;
     private Crypto crypto;
     private final Object writeLock = new Object();
     private final Object readLock = new Object();

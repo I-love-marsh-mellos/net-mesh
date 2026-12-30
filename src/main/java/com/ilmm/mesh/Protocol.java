@@ -9,7 +9,7 @@ public class Protocol {
     public static final byte DISCONNECT = 15;
     public static final byte UNKNOWN_NODE = 17;
     public static final byte NODE_CONNECTED = 18;
-
+    public static final byte SERVICES = 19;
     public static final byte ENROLL = 20;
 
     public static final byte REQ_PUB_KEY = 31;

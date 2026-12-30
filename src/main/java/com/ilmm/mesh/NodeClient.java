@@ -24,7 +24,8 @@ public class NodeClient {
 
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
-        File config = new File(args.getFlag("conf"), "node.json");
+        File confRoot = new File(args.getFlag("conf"));
+        File config = new File(confRoot, "node.json");
 
         boolean setup = args.hasFlag("setup") || true;
 
@@ -43,9 +44,10 @@ public class NodeClient {
 
         BaseNode baseNode = new BaseNode(node.getState().serverAddress, node.getState().serverPort);
 
-        baseNode.setListener(() -> {
-            System.out.println("e");
+        File file = new File(confRoot, "agent.json");
+        NodeAgentConfig nodeAgentConfig = NodeAgentConfig.fromFile(file);
 
+        baseNode.setListener(() -> {
             try {
                 baseNode.setCrypto(null);
 
